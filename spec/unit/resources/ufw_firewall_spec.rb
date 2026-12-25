@@ -40,4 +40,37 @@ describe 'ufw_firewall' do
     it { is_expected.to run_execute('reset default ufw rules') }
     it { is_expected.to purge_apt_package('ufw') }
   end
+
+  context 'structured ports' do
+    recipe do
+      ufw_firewall 'default' do
+        rules(
+          dns: { protocol: :udp, source_port: '53', dest_port: '5353' },
+          web: { port: ['80', 443, 443] },
+          media: { port_range: '6000..6010', protocol: :tcp }
+        )
+      end
+    end
+
+    it { is_expected.to create_firewall_rule('dns').with(dest_port: 5353, source_port: 53) }
+    it { is_expected.to create_firewall_rule('web').with(port: [80, 443]) }
+    it { expect(chef_run.firewall_rule('media').port).to eq(6000..6010) }
+  end
+
+  [
+    { port: '443x' }, { source_port: 0 }, { dest_port: 65_536 },
+    { port: [] }, { port: (1..16).to_a }, { port: 80, dest_port: 81 },
+    { port_range: '80..70', protocol: 'tcp' }, { port_range: '1..2..3', protocol: 'tcp' },
+    { port_range: '1..2' }, { port: [80, 443], protocol: 'none' }
+  ].each do |params|
+    context "invalid ports #{params}" do
+      recipe do
+        ufw_firewall 'default' do
+          rules(test: params)
+        end
+      end
+
+      it { expect { chef_run }.to raise_error(ArgumentError, /port/) }
+    end
+  end
 end

@@ -82,18 +82,31 @@ module UfwCookbook
       params['protocol']&.to_sym
     end
 
-    def rule_port(params)
-      return params['port'].to_i if params['port']
-      return unless params['port_range']
+    def checked_port(value)
+      return value.to_i if value.to_s.match?(/\A[0-9]+\z/) && value.to_i.between?(1, 65_535)
 
-      raise 'ufw: port_range was specified to firewall_rule without protocol' unless params['protocol']
-
-      range_bounds = params['port_range'].split('..').map(&:to_i)
-      range_bounds.first..range_bounds.last
+      raise ArgumentError, 'port must be a decimal number between 1 and 65535'
     end
 
-    def rule_dest_port(params)
-      params['dest_port']&.to_i
+    def checked_ports(value, protocol)
+      return checked_port(value) unless value.is_a?(Array)
+
+      raise ArgumentError, 'port lists require tcp or udp' unless %w(tcp udp).include?(protocol.to_s)
+
+      ports = value.map { |entry| checked_port(entry) }.uniq
+      raise ArgumentError, 'port lists require 1 to 15 distinct ports' unless ports.size.between?(1, 15)
+
+      ports
+    end
+
+    def checked_range(value, protocol)
+      raise ArgumentError, 'port_range requires explicit tcp or udp' unless %w(tcp udp).include?(protocol.to_s)
+      raise ArgumentError, 'port_range must use first..last' unless value.to_s.match?(/\A[0-9]+\.\.[0-9]+\z/)
+
+      first, last = value.to_s.split('..').map { |entry| checked_port(entry) }
+      raise ArgumentError, 'port_range must increase' unless first < last
+
+      first..last
     end
 
     def stringify_keys(value)
