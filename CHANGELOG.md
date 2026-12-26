@@ -2,6 +2,13 @@
 
 This file is used to list changes made in each version of the ufw cookbook.
 
+## [5.0.1](https://github.com/sous-chefs/ufw/compare/v5.0.0...v5.0.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* validate UFW ports and honour source and destination selectors ([#111](https://github.com/sous-chefs/ufw/issues/111)) ([40a5655](https://github.com/sous-chefs/ufw/commit/40a5655518f54f8c48f6ce33b735f0d7e8d7120f))
+
 ## [5.0.0](https://github.com/sous-chefs/ufw/compare/v4.0.10...v5.0.0) (2026-08-15)
 
 
