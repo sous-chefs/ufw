@@ -24,6 +24,11 @@ action_class do
   end
 
   def declare_firewall_rule(rule_name, params)
+    if %w(port dest_port port_range).count { |key| params.key?(key) } > 1
+      raise ArgumentError, 'choose only one of port, dest_port and port_range'
+    end
+
+    transport = params.fetch('protocol', :tcp)
     firewall_rule rule_name do
       firewall_name(params['name'] || new_resource.firewall_name)
       command rule_command(params)
@@ -31,10 +36,12 @@ action_class do
       direction params['direction'].to_sym if params['direction']
       interface params['interface'] if params['interface']
       logging params['logging'].to_sym if params['logging']
-      port rule_port(params) if params['port'] || params['port_range']
+      port checked_ports(params['port'], transport) if params.key?('port')
+      port checked_range(params['port_range'], params['protocol']) if params.key?('port_range')
+      source_port checked_ports(params['source_port'], transport) if params.key?('source_port')
       source params['source'] if params['source']
       destination params['destination'] if params['destination']
-      dest_port rule_dest_port(params) if params['dest_port']
+      dest_port checked_ports(params['dest_port'], transport) if params.key?('dest_port')
       position params['position'].to_i if params['position']
       notify_firewall false
       action :create
