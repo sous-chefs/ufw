@@ -6,6 +6,11 @@ unified_mode true
 property :firewall_name, String, name_property: true
 property :rules, [Array, Hash], default: {}
 property :allow_ssh, [true, false], default: true
+property :ssh_port, Integer, default: 22
+property :ssh_sources, Array
+property :ssh_interface, String, regex: /\A[a-zA-Z0-9_.:-]{1,15}\z/
+property :ssh_destination, String
+property :ssh_logging, Symbol, equal_to: [:connections, :packets]
 property :data_bag_name, [String, nil], desired_state: false
 property :collect_recipe_rules, [true, false], default: false, desired_state: false
 property :securitylevel, [String, nil]
@@ -14,6 +19,27 @@ action_class do
   include UfwCookbook::Helpers
   include FirewallCookbook::Helpers
   include FirewallCookbook::Helpers::Ufw
+
+  def management_rules
+    return [] unless new_resource.allow_ssh
+
+    params = {
+      'port' => new_resource.ssh_port,
+      'protocol' => :tcp,
+      'destination' => new_resource.ssh_destination,
+      'interface' => new_resource.ssh_interface,
+      'logging' => new_resource.ssh_logging,
+    }.compact
+    sources = new_resource.ssh_sources
+    return [declare_firewall_rule('ssh', params)] unless sources
+    if sources.empty? || sources.any? { |source| !source.is_a?(String) || source.empty? }
+      raise ArgumentError, 'ssh_sources must contain at least one address or network and no empty entries'
+    end
+
+    sources.uniq.map.with_index(1) do |source, index|
+      declare_firewall_rule("ssh #{index}", params.merge('source' => source))
+    end
+  end
 
   def resolved_rules
     merged_rules(
@@ -72,11 +98,7 @@ action :create do
       action :install
     end
 
-    rule_resources = []
-
-    if new_resource.allow_ssh
-      rule_resources << declare_firewall_rule('ssh', { 'port' => '22' })
-    end
+    rule_resources = management_rules
 
     resolved_rules.each do |rule_name, params|
       rule_resources << declare_firewall_rule(rule_name, params)

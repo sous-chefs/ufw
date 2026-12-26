@@ -73,4 +73,49 @@ describe 'ufw_firewall' do
       it { expect { chef_run }.to raise_error(ArgumentError, /port/) }
     end
   end
+
+  context 'restricted management access' do
+    recipe do
+      ufw_firewall 'default' do
+        ssh_port 2222
+        ssh_sources ['192.0.2.0/24', '198.51.100.10', '198.51.100.10']
+        ssh_destination '203.0.113.1'
+        ssh_interface 'mgmt0'
+        ssh_logging :connections
+      end
+    end
+
+    it do
+      is_expected.to create_firewall_rule('ssh 1').with(
+        port: 2222, protocol: :tcp, source: '192.0.2.0/24', destination: '203.0.113.1',
+        interface: 'mgmt0', logging: :connections
+      )
+    end
+
+    it { is_expected.to create_firewall_rule('ssh 2').with(source: '198.51.100.10') }
+    it { is_expected.not_to create_firewall_rule('ssh 3') }
+    it { is_expected.not_to create_firewall_rule('ssh') }
+  end
+
+  context 'explicit empty SSH sources' do
+    recipe do
+      ufw_firewall 'default' do
+        ssh_sources []
+      end
+    end
+
+    it { expect { chef_run }.to raise_error(ArgumentError, /ssh_sources/) }
+  end
+
+  context 'disabled automatic access' do
+    recipe do
+      ufw_firewall 'default' do
+        allow_ssh false
+        ssh_sources ['2001:db8::1']
+      end
+    end
+
+    it { is_expected.not_to create_firewall_rule('ssh 1') }
+    it { is_expected.not_to create_firewall_rule('ssh') }
+  end
 end
